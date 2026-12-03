@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../backup/domain/services/backup_reminder_service.dart';
+import '../../../backup/presentation/widgets/last_backup_label.dart';
 import '../../../../app/localization/app_localizations.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
@@ -176,15 +178,33 @@ class MorePage extends StatelessWidget {
                       : 'App lock, biometrics, screenshots',
                   onTap: () => context.push('/security'),
                 ),
-                AppListRow(
-                  icon: Icons.cloud_download_outlined,
-                  title: isPersian
-                      ? 'پشتیبان‌گیری و بازیابی'
-                      : 'Backup & restore',
-                  subtitle: isPersian
-                      ? 'فایل رمزنگاری‌شده، خروجی اکسل، بازسازی مانده‌ها'
-                      : 'Encrypted file, CSV export, balance repair',
-                  onTap: () => context.push('/backup'),
+                ValueListenableBuilder<DateTime?>(
+                  valueListenable: sl<BackupReminderService>().lastBackup,
+                  builder: (context, last, _) {
+                    final overdue =
+                        last == null ||
+                        DateTime.now().difference(last) >=
+                            BackupReminderService.remindAfter;
+                    return AppListRow(
+                      icon: Icons.cloud_download_outlined,
+                      title: isPersian
+                          ? 'پشتیبان‌گیری و بازیابی'
+                          : 'Backup & restore',
+                      subtitle: isPersian
+                          ? lastBackupLabel(last)
+                          : (last == null
+                                ? 'No backup yet'
+                                : 'Encrypted file, CSV export, balance repair'),
+                      trailing: overdue
+                          ? Icon(
+                              Icons.error_outline_rounded,
+                              size: 20,
+                              color: colors.warning,
+                            )
+                          : null,
+                      onTap: () => context.push('/backup'),
+                    );
+                  },
                 ),
                 AppListRow(
                   icon: Icons.cloud_sync_outlined,

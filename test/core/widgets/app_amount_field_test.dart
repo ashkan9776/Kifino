@@ -106,4 +106,66 @@ void main() {
       equals('۳۸۵,۰۰۰'),
     );
   });
+
+  testWidgets('calculator fills the field with the sum', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    var reported = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AppAmountField(
+            currency: Currency.toman,
+            initialAmountMinor: 120000,
+            amountNotifier: amountNotifier..value = 120000,
+            onAmountMinorChanged: (v) => reported = v,
+            autoFocus: false,
+            usePersianDigits: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('amount-calculator')));
+    await tester.pumpAndSettle();
+
+    // 120000 + 45 000
+    for (final key in ['+', '4', '5', '000']) {
+      await tester.tap(find.byKey(Key('calc-$key')));
+      await tester.pump();
+    }
+    expect(
+      tester.widget<Text>(find.byKey(const Key('calculator-result'))).data,
+      '165,000',
+    );
+
+    await tester.tap(find.text('Use this amount'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '165,000',
+    );
+    expect(amountNotifier.value, 165000);
+    expect(reported, 165000);
+  });
+
+  testWidgets('no calculator button on a locked field', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AppAmountField(
+            currency: Currency.toman,
+            onAmountMinorChanged: (_) {},
+            autoFocus: false,
+            enabled: false,
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('amount-calculator')), findsNothing);
+  });
 }

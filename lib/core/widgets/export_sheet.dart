@@ -10,8 +10,9 @@ import 'app_kit.dart';
 /// After a file is generated, asks where it should go: saved to a place the
 /// user picks (Downloads, SD card, Drive…) or sent through the share sheet.
 ///
-/// Shows the outcome as a SnackBar on [context]'s page.
-Future<void> showExportSheet(
+/// Shows the outcome as a SnackBar on [context]'s page. Returns true when
+/// the file was saved or handed to another app.
+Future<bool> showExportSheet(
   BuildContext context, {
   required ExportFile file,
   String title = 'فایل آماده است',
@@ -63,21 +64,22 @@ Future<void> showExportSheet(
     switch (choice) {
       case _ExportChoice.save:
         final where = await transfer.saveAs(file);
-        if (where != null) {
-          messenger.showSnackBar(
-            SnackBar(
-              content: Text('ذخیره شد در:\n$where'),
-              duration: const Duration(seconds: 5),
-            ),
-          );
-        }
+        if (where == null) return false;
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('ذخیره شد در:\n$where'),
+            duration: const Duration(seconds: 5),
+          ),
+        );
+        return true;
       case _ExportChoice.share:
-        await transfer.share(file);
+        return await transfer.share(file);
       case null:
-        break;
+        return false;
     }
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('ذخیره فایل انجام نشد: $e')));
+    return false;
   }
 }
 

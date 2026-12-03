@@ -61,8 +61,9 @@ abstract class FileTransfer {
   /// Whether [share] is available on this platform.
   bool get canShare;
 
-  /// Opens the system share sheet (Telegram, email, Drive, …).
-  Future<void> share(ExportFile file);
+  /// Opens the system share sheet (Telegram, email, Drive, …). Returns
+  /// false if the user closed it without picking an app.
+  Future<bool> share(ExportFile file);
 
   /// Opens the system file picker. `null` if the user cancelled.
   Future<PickedFile?> pick();
@@ -84,18 +85,20 @@ class SystemFileTransfer implements FileTransfer {
   bool get canShare => Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
 
   @override
-  Future<void> share(ExportFile file) async {
+  Future<bool> share(ExportFile file) async {
     // The share sheet needs a real file; the temp folder is the OS's to
     // clear, so nothing lingers in private storage.
     final dir = await getTemporaryDirectory();
     final path = p.join(dir.path, file.name);
     await File(path).writeAsBytes(file.bytes, flush: true);
-    await SharePlus.instance.share(
+    final result = await SharePlus.instance.share(
       ShareParams(
         files: [XFile(path, mimeType: file.mimeType)],
         title: file.name,
       ),
     );
+    // `unavailable` = the platform can't tell; assume it went.
+    return result.status != ShareResultStatus.dismissed;
   }
 
   @override

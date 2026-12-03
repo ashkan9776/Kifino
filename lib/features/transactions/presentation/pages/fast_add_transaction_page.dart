@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -26,8 +28,11 @@ import '../../../ai_assistant/domain/services/persian_nlp_transaction_parser.dar
 import '../../domain/entities/category_entity.dart';
 import '../../domain/entities/transaction_entity.dart';
 import '../../domain/repositories/category_repository.dart';
+import '../../domain/services/entry_defaults_service.dart';
+import '../../domain/services/recent_templates.dart';
 import '../bloc/transaction_bloc.dart';
 import '../widgets/category_icon_color_picker.dart';
+import 'new_transaction_args.dart';
 
 class FastAddTransactionPage extends StatefulWidget {
   /// Quick-add type preset pushed as `extra`: 'income' | 'expense' | 'transfer'.
@@ -36,10 +41,18 @@ class FastAddTransactionPage extends StatefulWidget {
   /// When non-null the page runs in edit mode for this transaction.
   final TransactionEntity? editTransaction;
 
+  /// «ثبت دوباره»: start a NEW transaction pre-filled from this one.
+  final TransactionEntity? template;
+
+  /// Text shared into the app (a bank SMS) to parse into the form.
+  final String? sharedText;
+
   const FastAddTransactionPage({
     super.key,
     this.initialType,
     this.editTransaction,
+    this.template,
+    this.sharedText,
   });
 
   @override
@@ -95,15 +108,23 @@ class _FastAddTransactionPageState extends State<FastAddTransactionPage> {
         _categories = catsResult.dataOrNull ?? [];
         final editTx = widget.editTransaction;
 
+        final defaults = editTx == null ? _entryDefaults : null;
+        bool exists(String? id) =>
+            id != null && _accounts.any((a) => a.id == id);
+
         if (_accounts.isNotEmpty) {
-          if (editTx != null &&
-              _accounts.any((a) => a.id == editTx.accountId)) {
+          if (editTx != null && exists(editTx.accountId)) {
             _selectedAccountId = editTx.accountId;
+          } else if (exists(defaults?.lastAccountId)) {
+            // Start where the user left off last time.
+            _selectedAccountId = defaults!.lastAccountId;
           } else {
             _selectedAccountId = _accounts.first.id;
           }
           if (_accounts.length > 1) {
-            final editDestinationId = editTx?.destinationAccountId;
+            final editDestinationId =
+                editTx?.destinationAccountId ??
+                defaults?.lastDestinationAccountId;
             if (editDestinationId != null &&
                 editDestinationId != _selectedAccountId &&
                 _accounts.any((a) => a.id == editDestinationId)) {
@@ -136,21 +157,86 @@ class _FastAddTransactionPageState extends State<FastAddTransactionPage> {
           if (editCategoryId != null &&
               _categories.any((c) => c.id == editCategoryId)) {
             _selectedCategoryId = editCategoryId;
+          } else if (editTx == null) {
+            _selectedCategoryId = _preferredCategoryIdFor(_selectedTypeIndex);
           } else {
             _selectedCategoryId = _defaultCategoryIdFor(_selectedTypeIndex);
           }
         }
         _isLoadingDeps = false;
       });
+      final template = widget.template;
+      if (template != null) _applyTemplate(template);
+      final shared = widget.sharedText;
+      if (shared != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _accounts.isNotEmpty) _fillFromText(shared);
+        });
+      }
     }
   }
 
+  EntryDefaultsService? get _entryDefaults =>
+      sl.isRegistered<EntryDefaultsService>()
+      ? sl<EntryDefaultsService>()
+      : null;
+
+  /// The last category used for [typeIndex], if it still exists; otherwise
+  /// the first one of that type.
+  String? _preferredCategoryIdFor(int typeIndex) {
+    final type = typeIndex == 1
+        ? TransactionType.income
+        : TransactionType.expense;
+    final wanted = typeIndex == 1 ? CategoryType.income : CategoryType.expense;
+    final last = _entryDefaults?.lastCategoryId(type);
+    if (last != null &&
+        _categories.any((c) => c.id == last && c.type == wanted)) {
+      return last;
+    }
+    return _defaultCategoryIdFor(typeIndex);
+  }
+
+  /// Copies [tx] into the form — type, amount, account(s), category and
+  /// note — keeping today's date. Used by «ثبت دوباره» and the «اخیر»
+  /// shortcuts.
+  void _applyTemplate(TransactionEntity tx) {
+    bool exists(String? id) => id != null && _accounts.any((a) => a.id == id);
+    setState(() {
+      _selectedTypeIndex = switch (tx.type) {
+        TransactionType.income => 1,
+        TransactionType.transfer => 2,
+        _ => 0,
+      };
+      if (exists(tx.accountId)) _selectedAccountId = tx.accountId;
+      if (tx.type == TransactionType.transfer &&
+          exists(tx.destinationAccountId) &&
+          tx.destinationAccountId != _selectedAccountId) {
+        _selectedDestAccountId = tx.destinationAccountId;
+      }
+      final categoryId = tx.categoryId;
+      _selectedCategoryId =
+          categoryId != null && _categories.any((c) => c.id == categoryId)
+          ? categoryId
+          : _defaultCategoryIdFor(_selectedTypeIndex);
+      _amountMinor = tx.amount.minorUnits;
+      _amountNotifier.value = _amountMinor;
+      _noteController.text = tx.notes ?? '';
+    });
+    HapticFeedback.lightImpact();
+  }
+
   Future<void> _pasteBankSms() async {
-    final l10n = context.l10n;
     final clipData = await Clipboard.getData(Clipboard.kTextPlain);
     final raw = clipData?.text?.trim() ?? '';
     if (!mounted) return;
+    await _fillFromText(raw);
+  }
 
+  /// Parses [raw] (a bank SMS or a sentence like «قهوه ۸۵ هزار») into the
+  /// form; if nothing usable is found, shows it in the paste dialog so the
+  /// user can fix it.
+  Future<void> _fillFromText(String raw) async {
+    final l10n = context.l10n;
     if (raw.isNotEmpty) {
       final parsed =
           IranianBankSmsParser.parse(raw, accounts: _accounts) ??
@@ -286,7 +372,7 @@ class _FastAddTransactionPageState extends State<FastAddTransactionPage> {
           }
         }
       }
-      matchedCatId ??= _defaultCategoryIdFor(nextTypeIndex);
+      matchedCatId ??= _preferredCategoryIdFor(nextTypeIndex);
     }
 
     setState(() {
@@ -422,6 +508,7 @@ class _FastAddTransactionPageState extends State<FastAddTransactionPage> {
     );
 
     context.read<TransactionBloc>().add(TransactionCreateSubmitted(tx));
+    unawaited(_entryDefaults?.remember(tx));
     HapticFeedback.mediumImpact();
     context.pop();
   }
@@ -442,7 +529,9 @@ class _FastAddTransactionPageState extends State<FastAddTransactionPage> {
     if (_moneyLocked || index == _selectedTypeIndex) return;
     setState(() {
       _selectedTypeIndex = index;
-      _selectedCategoryId = _defaultCategoryIdFor(index);
+      _selectedCategoryId = widget.editTransaction == null
+          ? _preferredCategoryIdFor(index)
+          : _defaultCategoryIdFor(index);
     });
     HapticFeedback.selectionClick();
   }
@@ -632,6 +721,16 @@ class _FastAddTransactionPageState extends State<FastAddTransactionPage> {
               icon: const Icon(Icons.sms_outlined),
               onPressed: _accounts.isEmpty ? null : _pasteBankSms,
             ),
+          if (isEditing && !(editTx?.isAutoGenerated ?? true))
+            IconButton(
+              key: const Key('repeat-transaction'),
+              tooltip: l10n.isPersian ? 'ثبت دوباره (امروز)' : 'Repeat today',
+              icon: const Icon(Icons.replay_rounded),
+              onPressed: () => context.pushReplacement(
+                '/transaction/new',
+                extra: NewTransactionArgs(template: editTx),
+              ),
+            ),
           if (isEditing && !(editTx?.isOwnedByModule ?? false))
             IconButton(
               tooltip: l10n.isPersian ? 'حذف' : 'Delete',
@@ -712,7 +811,12 @@ class _FastAddTransactionPageState extends State<FastAddTransactionPage> {
                   AppAmountField(
                     framed: false,
                     enabled: !_moneyLocked,
-                    autoFocus: !isEditing,
+                    // Already filled (shared SMS, «ثبت دوباره»): no keyboard
+                    // over the form the user came to check.
+                    autoFocus:
+                        !isEditing &&
+                        widget.sharedText == null &&
+                        widget.template == null,
                     currency: currentCurrency,
                     amountNotifier: _amountNotifier,
                     signColor: typeColor,
@@ -745,6 +849,12 @@ class _FastAddTransactionPageState extends State<FastAddTransactionPage> {
                       ),
                     ),
                   ],
+                  if (!isEditing && !_moneyLocked)
+                    _RecentShortcuts(
+                      type: _type,
+                      categories: _categories,
+                      onPicked: _applyTemplate,
+                    ),
                   const SizedBox(height: AppSpacing.lg),
                   if (_type != TransactionType.transfer) ...[
                     AppSectionHeader(
@@ -816,17 +926,16 @@ class _FastAddTransactionPageState extends State<FastAddTransactionPage> {
                           enabled: !_moneyLocked && _accounts.length > 1,
                           onTap: () => _pickAccount(destination: true),
                         ),
-                      AppListRow(
-                        icon: Icons.event_outlined,
-                        iconColor: colors.textSecondary,
-                        title: 'تاریخ',
-                        value: _dateLabel(context),
-                        onTap: () async {
+                      _DateQuickRow(
+                        date: _selectedDate,
+                        otherLabel: _dateLabel(context),
+                        onChanged: (d) => setState(() => _selectedDate = d),
+                        onPickOther: () async {
                           final picked = await showAppDatePicker(
                             context: context,
                             initialDate: _selectedDate,
                           );
-                          if (picked != null) {
+                          if (picked != null && mounted) {
                             setState(() => _selectedDate = picked);
                           }
                         },
@@ -912,6 +1021,180 @@ class _TypeTabs extends StatelessWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// «امروز / دیروز / روز دیگر…» as one-tap chips instead of a date dialog
+/// for the two dates almost every entry uses.
+class _DateQuickRow extends StatelessWidget {
+  final DateTime date;
+  final String otherLabel;
+  final ValueChanged<DateTime> onChanged;
+  final VoidCallback onPickOther;
+
+  const _DateQuickRow({
+    required this.date,
+    required this.otherLabel,
+    required this.onChanged,
+    required this.onPickOther,
+  });
+
+  /// Same calendar day as [day], keeping the current time of day so the
+  /// order of today's entries stays natural.
+  static DateTime _onDay(DateTime day) {
+    final now = DateTime.now();
+    return DateTime(
+      day.year,
+      day.month,
+      day.day,
+      now.hour,
+      now.minute,
+      now.second,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.customColors;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final yesterday = today.subtract(const Duration(days: 1));
+    final selected = DateUtils.dateOnly(date);
+    final isToday = selected == today;
+    final isYesterday = selected == yesterday;
+    final isOther = !isToday && !isYesterday;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(
+        children: [
+          AppIconBadge(
+            icon: Icons.event_outlined,
+            color: colors.textSecondary,
+            size: 38,
+            iconSize: 19,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ChoiceChip(
+                  key: const Key('date-today'),
+                  label: const Text('امروز'),
+                  selected: isToday,
+                  showCheckmark: false,
+                  onSelected: (_) => onChanged(_onDay(today)),
+                ),
+                ChoiceChip(
+                  key: const Key('date-yesterday'),
+                  label: const Text('دیروز'),
+                  selected: isYesterday,
+                  showCheckmark: false,
+                  onSelected: (_) => onChanged(_onDay(yesterday)),
+                ),
+                ChoiceChip(
+                  key: const Key('date-other'),
+                  avatar: const Icon(Icons.calendar_month_outlined, size: 18),
+                  label: Text(isOther ? otherLabel : 'روز دیگر…'),
+                  selected: isOther,
+                  showCheckmark: false,
+                  onSelected: (_) => onPickOther(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// «اخیر»: the last few distinct entries of this type as one-tap shortcuts
+/// (same category, amount, account and note; today's date). Hidden until
+/// there is history.
+class _RecentShortcuts extends StatelessWidget {
+  final TransactionType type;
+  final List<CategoryEntity> categories;
+  final ValueChanged<TransactionEntity> onPicked;
+
+  const _RecentShortcuts({
+    required this.type,
+    required this.categories,
+    required this.onPicked,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final all = switch (context.watch<TransactionBloc>().state) {
+      final TransactionLoaded s => s.transactions,
+      _ => const <TransactionEntity>[],
+    };
+    final recent = recentTemplates(all, type);
+    if (recent.isEmpty) return const SizedBox.shrink();
+    final isPersian = context.l10n.isPersian;
+    final colors = context.customColors;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 4, bottom: 6),
+            child: Text(
+              isPersian ? 'ثبت سریع از موارد اخیر' : 'Repeat a recent one',
+              style: AppTypography.labelMedium.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 40,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: recent.length,
+              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+              itemBuilder: (context, i) {
+                final t = recent[i];
+                final category = categories
+                    .where((c) => c.id == t.categoryId)
+                    .firstOrNull;
+                final note = (t.notes ?? '').trim();
+                final title = note.isNotEmpty
+                    ? note
+                    : (category?.name ?? t.description);
+                final amount = t.amount.formatCompact(
+                  isPersianLocale: isPersian,
+                );
+                return ActionChip(
+                  key: Key('recent-${t.id}'),
+                  avatar: Icon(
+                    category != null
+                        ? CategoryIconAssets.resolve(category.iconCodePoint)
+                        : Icons.history_rounded,
+                    size: 18,
+                    color:
+                        parseHexColor(category?.colorHex) ??
+                        Theme.of(context).colorScheme.primary,
+                  ),
+                  label: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 180),
+                    child: Text(
+                      '$title · $amount',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  onPressed: () => onPicked(t),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );

@@ -12,7 +12,9 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_kit.dart';
 import '../../../../core/widgets/export_sheet.dart';
 import '../../../transactions/domain/repositories/transaction_repository.dart';
+import '../../domain/services/backup_reminder_service.dart';
 import '../../domain/services/backup_service.dart';
+import '../widgets/last_backup_label.dart';
 
 class BackupPage extends StatefulWidget {
   const BackupPage({super.key});
@@ -41,12 +43,14 @@ class _BackupPageState extends State<BackupPage> {
       // The file is ready; the button shouldn't spin while the user picks
       // where it goes.
       setState(() => _isExportingCsv = false);
-      await result.fold(
-        onSuccess: (file) => showExportSheet(
-          context,
-          file: file,
-          title: 'فایل اکسل تراکنش‌ها آماده است',
-        ),
+      await result.fold<Future<void>>(
+        onSuccess: (file) async {
+          await showExportSheet(
+            context,
+            file: file,
+            title: 'فایل اکسل تراکنش‌ها آماده است',
+          );
+        },
         onFailure: (failure) async => _toast(failure.message),
       );
     } finally {
@@ -164,19 +168,26 @@ class _BackupPageState extends State<BackupPage> {
                         if (!mounted) return;
                         setState(() => _isLoading = false);
 
-                        await result.fold(
+                        await result.fold<Future<void>>(
                           // The dialog (and its `context`) is gone by now;
                           // the sheet belongs to the page.
-                          onSuccess: (file) => showExportSheet(
-                            this.context,
-                            file: file,
-                            title: 'فایل پشتیبان آماده است',
-                            note:
-                                'فایل را جایی نگه دارید که با حذف برنامه پاک '
-                                'نشود (مثلاً پوشه Download، کارت حافظه یا '
-                                'پیام‌های ذخیره‌شده تلگرام). بدون رمز عبور، '
-                                'بازیابی ممکن نیست.',
-                          ),
+                          onSuccess: (file) async {
+                            final kept = await showExportSheet(
+                              this.context,
+                              file: file,
+                              title: 'فایل پشتیبان آماده است',
+                              note:
+                                  'فایل را جایی نگه دارید که با حذف برنامه پاک '
+                                  'نشود (مثلاً پوشه Download، کارت حافظه یا '
+                                  'پیام‌های ذخیره‌شده تلگرام). بدون رمز عبور، '
+                                  'بازیابی ممکن نیست.',
+                            );
+                            // Only a file that left the app counts as a
+                            // backup — not one that was built and dropped.
+                            if (kept) {
+                              await sl<BackupReminderService>().markBackedUp();
+                            }
+                          },
                           onFailure: (err) async =>
                               _toast('خطا: ${err.message}'),
                         );
@@ -314,6 +325,8 @@ class _BackupPageState extends State<BackupPage> {
           body: ListView(
             padding: const EdgeInsets.all(AppSpacing.md),
             children: [
+              const _LastBackupStatus(),
+              const SizedBox(height: AppSpacing.md),
               // 1. Export Card
               AppCard(
                 child: Padding(
@@ -546,6 +559,37 @@ class _BackupPageState extends State<BackupPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// «آخرین پشتیبان: ۱۲ روز پیش» — green when recent, amber when overdue.
+class _LastBackupStatus extends StatelessWidget {
+  const _LastBackupStatus();
+
+  @override
+  Widget build(BuildContext context) {
+    final reminder = sl<BackupReminderService>();
+    return ValueListenableBuilder<DateTime?>(
+      valueListenable: reminder.lastBackup,
+      builder: (context, last, _) {
+        final colors = context.customColors;
+        final overdue =
+            last == null ||
+            DateTime.now().difference(last) >=
+                BackupReminderService.remindAfter;
+        return AppNotice(
+          icon: overdue
+              ? Icons.warning_amber_rounded
+              : Icons.verified_user_outlined,
+          color: overdue ? colors.warning : colors.income,
+          message: overdue
+              ? '${lastBackupLabel(last)}. اطلاعات کیفینو فقط روی همین گوشی '
+                    'است؛ با خرابی، گم شدن یا حذف برنامه از دست می‌رود.'
+              : '${lastBackupLabel(last)}. فایل را جایی بیرون از گوشی هم '
+                    'نگه دارید (مثلاً تلگرام یا ایمیل).',
+        );
+      },
     );
   }
 }

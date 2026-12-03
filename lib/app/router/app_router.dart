@@ -24,6 +24,7 @@ import '../../features/transactions/domain/entities/transaction_entity.dart';
 import '../../features/transactions/presentation/pages/activity_page.dart';
 import '../../features/transactions/presentation/pages/categories_page.dart';
 import '../../features/transactions/presentation/pages/fast_add_transaction_page.dart';
+import '../../features/transactions/presentation/pages/new_transaction_args.dart';
 import '../../features/accounting/presentation/pages/accounting_dashboard_page.dart';
 import '../../features/accounting/presentation/pages/voucher_settings_page.dart';
 import '../../features/accounting/presentation/pages/accounting_documents_page.dart';
@@ -121,9 +122,12 @@ class AppRouter {
         path: '/transaction/new',
         builder: (context, state) {
           final extra = state.extra;
+          final args = extra is NewTransactionArgs ? extra : null;
           return FastAddTransactionPage(
-            initialType: extra is String ? extra : null,
+            initialType: extra is String ? extra : args?.type,
             editTransaction: extra is TransactionEntity ? extra : null,
+            template: args?.template,
+            sharedText: args?.sharedText,
           );
         },
       ),

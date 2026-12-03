@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/di/injection.dart';
+import '../core/services/shared_text_receiver.dart';
+import '../features/transactions/presentation/pages/new_transaction_args.dart';
 import '../features/accounts/domain/repositories/account_repository.dart';
 import '../features/accounts/presentation/bloc/accounts_bloc.dart';
 import '../features/ai_assistant/presentation/bloc/ai_assistant_bloc.dart';
@@ -85,6 +87,58 @@ class _LifecycleLockObserverState extends State<_LifecycleLockObserver>
       default:
         break;
     }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Opens a pre-filled «new transaction» when text (a bank SMS) is shared
+/// into Kifino from another app. The lock screen, if any, stays on top
+/// until the user unlocks.
+class _SharedTextHandler extends StatefulWidget {
+  final Widget child;
+
+  const _SharedTextHandler({required this.child});
+
+  @override
+  State<_SharedTextHandler> createState() => _SharedTextHandlerState();
+}
+
+class _SharedTextHandlerState extends State<_SharedTextHandler> {
+  static const _receiver = SharedTextReceiver();
+
+  /// A company switch mounts the new handler before the old one is
+  /// disposed; only the current one may unregister.
+  static _SharedTextHandlerState? _active;
+
+  @override
+  void initState() {
+    super.initState();
+    _active = this;
+    _receiver.listen(_open);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final text = await _receiver.takePending();
+      if (text != null && mounted) _open(text);
+    });
+  }
+
+  @override
+  void dispose() {
+    if (identical(_active, this)) {
+      _active = null;
+      _receiver.stop();
+    }
+    super.dispose();
+  }
+
+  void _open(String text) {
+    // First run: finish onboarding (accounts) before anything is recorded.
+    if (!AppRouter.onboardingCompleted) return;
+    AppRouter.router.push(
+      '/transaction/new',
+      extra: NewTransactionArgs(sharedText: text),
+    );
   }
 
   @override
@@ -210,15 +264,17 @@ class KifinoApp extends StatelessWidget {
               builder: (context, child) {
                 return _LifecycleLockObserver(
                   cubit: context.read<SecurityCubit>(),
-                  child: BlocBuilder<SecurityCubit, SecurityState>(
-                    builder: (context, secState) {
-                      return Stack(
-                        children: [
-                          ?child,
-                          if (secState.isLocked) const LockPage(),
-                        ],
-                      );
-                    },
+                  child: _SharedTextHandler(
+                    child: BlocBuilder<SecurityCubit, SecurityState>(
+                      builder: (context, secState) {
+                        return Stack(
+                          children: [
+                            ?child,
+                            if (secState.isLocked) const LockPage(),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 );
               },

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get_it/get_it.dart';
@@ -60,6 +62,9 @@ import '../utils/money.dart';
 import 'company_controller.dart';
 import '../database/company_registry.dart';
 import '../services/file_transfer.dart';
+import '../utils/app_logger.dart';
+import '../../features/backup/domain/services/backup_reminder_service.dart';
+import '../../features/transactions/domain/services/entry_defaults_service.dart';
 
 final sl = GetIt.instance;
 final getIt = sl;
@@ -213,6 +218,27 @@ class ServiceLocator {
       () => NotificationService(db: sl<AppDatabase>()),
     );
 
+    // «Last backup» and the reminders built on it, per company.
+    sl.registerLazySingleton<BackupReminderService>(
+      () => BackupReminderService(
+        sl<SharedPreferences>(),
+        companyId: activeCompanyId,
+        scheduler: NotificationBackupReminderScheduler(
+          sl<NotificationService>(),
+          companyId: activeCompanyId,
+        ),
+      ),
+      dispose: (s) => s.dispose(),
+    );
+
+    // Last account/category used on the new-transaction form.
+    sl.registerLazySingleton<EntryDefaultsService>(
+      () => EntryDefaultsService(
+        sl<SharedPreferences>(),
+        companyId: activeCompanyId,
+      ),
+    );
+
     // Recurring transactions & bills
     sl.registerLazySingleton<RecurringRepository>(
       () => RecurringRepositoryImpl(sl<AppDatabase>()),
@@ -317,5 +343,26 @@ class ServiceLocator {
     await sl<CategoryRepository>().seedDefaultCategoriesIfEmpty();
     await sl<AccountingRepository>().seedChartOfAccountsIfNotExists();
     await sl<NotificationService>().init();
+    unawaited(_refreshBackupReminder());
+  }
+
+  /// Keeps the «time to back up» notification armed for this company.
+  static Future<void> _refreshBackupReminder() async {
+    try {
+      final row = await sl<AppDatabase>()
+          .customSelect(
+            'SELECT COUNT(*) AS c FROM transactions WHERE deleted_at IS NULL',
+          )
+          .getSingle();
+      await sl<BackupReminderService>().refreshScheduledReminder(
+        transactionCount: row.read<int>('c'),
+      );
+    } catch (e, st) {
+      AppLogger.warning(
+        'Backup reminder refresh failed',
+        error: e,
+        stackTrace: st,
+      );
+    }
   }
 }

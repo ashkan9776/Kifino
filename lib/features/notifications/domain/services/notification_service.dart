@@ -205,6 +205,52 @@ class NotificationService {
     }
   }
 
+  /// Schedules an OS-only nudge (no row in the in-app notification centre),
+  /// replacing any earlier one with the same [key]. Used for app-level
+  /// reminders such as «back up your data».
+  Future<void> scheduleSystemReminder({
+    required String key,
+    required String title,
+    required String body,
+    required DateTime at,
+  }) async {
+    if (!at.isAfter(DateTime.now())) return;
+    try {
+      _initTimezone();
+      await _localNotifications.zonedSchedule(
+        id: numericIdFor(key),
+        title: title,
+        body: body,
+        scheduledDate: tz.TZDateTime.from(at, tz.local),
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'kifino_backup',
+            'یادآور پشتیبان‌گیری',
+            channelDescription: 'یادآوری تهیه فایل پشتیبان از اطلاعات',
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    } catch (e, st) {
+      AppLogger.warning(
+        'Scheduling system reminder failed',
+        error: e,
+        stackTrace: st,
+      );
+    }
+  }
+
+  Future<void> cancelSystemReminder(String key) async {
+    try {
+      await _localNotifications.cancel(id: numericIdFor(key));
+    } catch (_) {
+      // Nothing scheduled, or no notification support on this host.
+    }
+  }
+
   void _initTimeZonesSafely() {
     try {
       _initTimezone();

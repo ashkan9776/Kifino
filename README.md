@@ -40,7 +40,7 @@ with it).
 | Feature | What it does | Code |
 |---|---|---|
 | Dashboard | Net worth, this Jalali month's flow, quick actions, «پیش رو» (upcoming), insight, accounts, recent activity | `lib/features/dashboard` |
-| Transactions | Income / expense / transfer, categories, tags, swipe-to-delete with undo, search | `lib/features/transactions`, `search` |
+| Transactions | Income / expense / transfer, categories, tags, swipe-to-delete with undo, search; fast entry (remembers last account/category, «امروز/دیروز» chips, «ثبت سریع از موارد اخیر», «ثبت دوباره», calculator in every amount field) | `lib/features/transactions`, `search` |
 | Accounts | Bank cards, cash, savings, credit, investment, crypto; Toman/Rial/foreign currencies | `lib/features/accounts` |
 | Recurring | Rent, salary, subscriptions, bills: auto-posted or reminded on a schedule | `lib/features/recurring` |
 | Budgets | Category budgets with alert thresholds | `lib/features/budgets` |
@@ -51,9 +51,9 @@ with it).
 | Business | Contacts, products, inventory (weighted-average cost), invoices, quotes, returns, aging report, PDF invoices | `lib/features/business` |
 | Accounting | Double-entry: Iranian chart of accounts, vouchers, journal, ledger, trial balance, financial statements, fiscal years, audit log, bank reconciliation, XLSX legal books | `lib/features/accounting` |
 | Analytics | Cash flow, category spending, runway, savings rate, budget adherence | `lib/features/analytics` |
-| AI assistant | **Rule-based** (no network): Persian natural-language entry («۳۵۰ تومن اسنپ») and Iranian bank-SMS parsing | `lib/features/ai_assistant` |
+| AI assistant | **Rule-based** (no network): Persian natural-language entry («۳۵۰ تومن اسنپ») and Iranian bank-SMS parsing, from paste or Android **Share → ثبت در کیفینو** | `lib/features/ai_assistant` |
 | Security | PIN (PBKDF2) with lockout, biometrics, screenshot protection | `lib/features/security` |
-| Backup | AES-256-GCM encrypted backup/restore, CSV export, balance repair | `lib/features/backup` |
+| Backup | AES-256-GCM encrypted backup/restore, CSV export, balance repair, «last backup» status and reminders | `lib/features/backup` |
 | Notifications | Due-date reminders (installments, checks, debts, recurring) | `lib/features/notifications` |
 | Multi-company | One database file per company/ledger, switchable | `lib/core/database/company_registry.dart` |
 | Sync | Outbox queue only; **no server exists yet** (see §13) | `lib/features/sync` |
@@ -310,6 +310,32 @@ the system file picker and calls `restoreEncryptedBackupContent`. Accounting
 Excel reports take the same route. All of it goes through `FileTransfer`
 (`lib/core/services/file_transfer.dart`, Storage Access Framework on Android),
 so no storage permission is needed; fake it in tests via `sl`.
+
+**Reminders.** All data lives on the phone, so `BackupReminderService`
+(company scope, SharedPreferences) records when a backup file actually left
+the app (`showExportSheet` returns true — saved or shared, not just built).
+The dashboard shows «از اطلاعاتت پشتیبان بگیر» once there are ≥5
+transactions and the last backup is ≥7 days old or missing («بعداً» snoozes
+3 days); Settings and the backup page show «آخرین پشتیبان: …». One OS
+notification stays armed 14 days after the last backup at 20:00 (never sooner
+than 3 days out), re-armed on every company init.
+
+### Fast entry & shared SMS
+
+- `EntryDefaultsService` (per company) remembers the last account, transfer
+  destination and category per type; the new-transaction form starts there.
+- `recentTemplates` feeds «ثبت سریع از موارد اخیر»: the last 4 distinct manual
+  entries of the current type (same category, amount, accounts, note).
+- Editing a manual transaction offers «ثبت دوباره»: `/transaction/new` with
+  `NewTransactionArgs(template: tx)`, dated today.
+- `AppAmountField` has a calculator button (`showCalculator`, on by default)
+  backed by `AmountExpression` (`+ − × ÷`, Persian digits).
+- Android: `MainActivity` accepts `ACTION_SEND text/plain` («ثبت در کیفینو» in
+  the share sheet, `launchMode=singleTask`) and hands the text over the
+  `ir.kifino.app/share` channel (`SharedTextReceiver`). The app opens
+  `/transaction/new` with `NewTransactionArgs(sharedText: …)`, which runs the
+  bank-SMS / Persian-sentence parsers; unparsable text lands in the paste
+  dialog. No SMS permission is involved.
 
 ### Sync
 

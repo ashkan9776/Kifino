@@ -68,11 +68,17 @@ class AppMoneyText extends StatelessWidget {
         prefix = '-';
         if (colorCode ?? true) textColor = colors.expense;
       }
-    } else if (colorCode == true) {
-      if (money.isPositive) {
-        textColor = colors.income;
-      } else if (money.isNegative) {
-        textColor = colors.expense;
+    } else {
+      // A negative balance (overdrawn card, net worth below zero) must never
+      // read as money the user has: digits are formatted from abs(), so the
+      // minus has to come back here.
+      if (money.isNegative) prefix = '-';
+      if (colorCode == true) {
+        if (money.isPositive) {
+          textColor = colors.income;
+        } else if (money.isNegative) {
+          textColor = colors.expense;
+        }
       }
     }
 

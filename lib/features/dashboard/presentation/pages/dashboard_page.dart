@@ -24,6 +24,7 @@ import '../../../accounts/presentation/bloc/accounts_bloc.dart';
 import '../../../budgets/presentation/bloc/budget_bloc.dart';
 import '../../../transactions/domain/entities/transaction_entity.dart';
 import '../../../transactions/presentation/bloc/transaction_bloc.dart';
+import '../widgets/backup_nudge.dart';
 import '../widgets/upcoming_section.dart';
 
 /// Kifino 2 home: what I have, what moved this month, what is coming, and
@@ -110,6 +111,7 @@ class _DashboardPageState extends State<DashboardPage> {
             const SizedBox(height: AppSpacing.lg),
             const _QuickActions(),
             const SizedBox(height: AppSpacing.lg),
+            const BackupNudge(),
             const UpcomingSection(),
             const _InsightCard(),
             const _BudgetSection(),

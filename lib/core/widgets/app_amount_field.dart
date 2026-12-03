@@ -7,6 +7,7 @@ import '../../app/theme/app_typography.dart';
 import '../utils/money.dart';
 import '../utils/persian_input.dart';
 import '../utils/text_normalizer.dart';
+import 'amount_calculator_sheet.dart';
 
 /// Large numeric money input used across the app.
 ///
@@ -40,6 +41,10 @@ class AppAmountField extends StatefulWidget {
   /// Read-only when false (e.g. editing an auto-generated transaction).
   final bool enabled;
 
+  /// Shows a calculator button that fills the field with a sum
+  /// («۱۲۰٬۰۰۰ + ۴۵٬۰۰۰»).
+  final bool showCalculator;
+
   const AppAmountField({
     super.key,
     required this.currency,
@@ -52,6 +57,7 @@ class AppAmountField extends StatefulWidget {
     this.amountNotifier,
     this.framed = true,
     this.enabled = true,
+    this.showCalculator = true,
   });
 
   @override
@@ -163,6 +169,25 @@ class _AppAmountFieldState extends State<AppAmountField> {
     widget.amountNotifier?.value = minorUnits;
   }
 
+  Future<void> _openCalculator() async {
+    final current = TextNormalizer.parseMoneyInput(_controller.text) ?? 0;
+    final result = await showAmountCalculator(
+      context,
+      initial: current,
+      currencyLabel: widget.currency.symbol.isNotEmpty
+          ? widget.currency.symbol
+          : widget.currency.code,
+    );
+    if (result == null || !mounted) return;
+    final formatted = result > 0 ? _display(result) : '';
+    // Goes through the controller listener, which updates the notifier and
+    // reports the new amount.
+    _controller.value = TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
+
   void _syncTextFromNotifier(int minorUnits) {
     final formatted = _display(minorUnits);
     if (_controller.text != formatted) {
@@ -261,6 +286,16 @@ class _AppAmountFieldState extends State<AppAmountField> {
           if (signWidget != null && isRtl) ...[
             signWidget,
             const SizedBox(width: AppSpacing.xs),
+          ],
+          if (widget.showCalculator && widget.enabled) ...[
+            IconButton(
+              key: const Key('amount-calculator'),
+              tooltip: _persianDigits ? 'ماشین‌حساب' : 'Calculator',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.calculate_outlined, color: accentColor),
+              onPressed: _openCalculator,
+            ),
+            const SizedBox(width: 2),
           ],
           Container(
             padding: const EdgeInsets.symmetric(
