@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,6 +9,8 @@ import '../../core/design_system/tokens/colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../../core/widgets/app_bottom_sheet.dart';
+import '../../core/design_system/fx/motion_prefs.dart';
+import '../../core/design_system/fx/pressable.dart';
 
 class ScaffoldWithNavBar extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
@@ -270,9 +274,9 @@ class ScaffoldWithNavBar extends StatelessWidget {
   }
 }
 
-/// Kifino 2 bottom bar: a full-width surface attached to the screen edge
-/// (hairline on top, no floating shadow) holding the five destinations and
-/// the add button as one calm row.
+/// Floating glass dock: a frosted pill holding the five destinations with
+/// a lit indicator that glides to the selected tab, and the glowing add
+/// button beside it.
 class _FloatingNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -288,6 +292,7 @@ class _FloatingNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final reduce = reduceMotionOf(context);
 
     final destinations = [
       (
@@ -304,38 +309,109 @@ class _FloatingNavBar extends StatelessWidget {
       (Icons.storefront_outlined, Icons.storefront_rounded, l10n.navBusiness),
       (Icons.grid_view_outlined, Icons.grid_view_rounded, l10n.navMore),
     ];
+    final primary = isDark
+        ? AppColors.primaryBlueDark
+        : AppColors.primaryBlueLight;
+    const radius = BorderRadius.all(Radius.circular(26));
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-        border: Border(
-          top: BorderSide(
-            color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-          ),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 70,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Row(
-              children: [
-                for (final (index, (icon, selectedIcon, label))
-                    in destinations.indexed)
-                  _NavItem(
-                    icon: icon,
-                    selectedIcon: selectedIcon,
-                    label: label,
-                    selected: currentIndex == index,
-                    onTap: () => onTap(index),
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: SizedBox(
+        height: 66,
+        child: Row(
+          children: [
+            Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  boxShadow: [
+                    BoxShadow(
+                      color: (isDark ? Colors.black : const Color(0xFF0F1B2E))
+                          .withValues(alpha: isDark ? 0.5 : 0.12),
+                      blurRadius: 24,
+                      spreadRadius: -4,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: radius,
+                        color:
+                            (isDark
+                                    ? AppColors.darkSurface
+                                    : AppColors.lightSurface)
+                                .withValues(alpha: isDark ? 0.78 : 0.86),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : AppColors.lightBorder,
+                        ),
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, c) {
+                          final itemW = c.maxWidth / destinations.length;
+                          return Stack(
+                            children: [
+                              AnimatedPositionedDirectional(
+                                duration: reduce
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 420),
+                                curve: Curves.easeOutBack,
+                                start: currentIndex * itemW + 5,
+                                top: 6,
+                                bottom: 6,
+                                width: itemW - 10,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(20),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        primary.withValues(alpha: 0.2),
+                                        primary.withValues(alpha: 0.1),
+                                      ],
+                                    ),
+                                    border: Border.all(
+                                      color: primary.withValues(alpha: 0.22),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  for (final (
+                                        index,
+                                        (icon, selectedIcon, label),
+                                      )
+                                      in destinations.indexed)
+                                    _NavItem(
+                                      icon: icon,
+                                      selectedIcon: selectedIcon,
+                                      label: label,
+                                      selected: currentIndex == index,
+                                      onTap: () => onTap(index),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                   ),
-                const SizedBox(width: 6),
-                _NavAddButton(onTap: onAdd),
-              ],
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            _NavAddButton(onTap: onAdd),
+          ],
         ),
       ),
     );
@@ -363,9 +439,6 @@ class _NavItem extends StatelessWidget {
     final primary = isDark
         ? AppColors.primaryBlueDark
         : AppColors.primaryBlueLight;
-    final tint = isDark
-        ? AppColors.primaryTintDark
-        : AppColors.primaryTintLight;
     final idle = isDark
         ? AppColors.darkTextTertiary
         : AppColors.lightTextTertiary;
@@ -377,24 +450,19 @@ class _NavItem extends StatelessWidget {
         button: true,
         label: label,
         excludeSemantics: true,
-        child: InkWell(
+        child: Pressable(
           onTap: onTap,
-          borderRadius: AppSpacing.borderRadiusMd,
+          pressedScale: 0.9,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                width: selected ? 48 : 36,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: selected ? tint : Colors.transparent,
-                  borderRadius: AppSpacing.borderRadiusPill,
-                ),
+              AnimatedScale(
+                scale: selected ? 1.12 : 1,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutBack,
                 child: Icon(
                   selected ? selectedIcon : icon,
-                  size: 22,
+                  size: 23,
                   color: color,
                 ),
               ),
@@ -406,7 +474,7 @@ class _NavItem extends StatelessWidget {
                   maxLines: 1,
                   style: AppTypography.labelSmall.copyWith(
                     color: color,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -426,25 +494,63 @@ class _NavAddButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Semantics(
       button: true,
       label: context.l10n.addTransaction,
       excludeSemantics: true,
-      child: Material(
-        color: isDark ? AppColors.primaryBlueDark : AppColors.primaryBlueLight,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: SizedBox(
-            width: 52,
-            height: 52,
-            child: Icon(
-              Icons.add_rounded,
-              color: isDark ? AppColors.darkBackground : Colors.white,
-              size: 28,
+      child: Pressable(
+        onTap: onTap,
+        pressedScale: 0.88,
+        child: Container(
+          width: 62,
+          height: 62,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                KifinoPalette.firoozeh400,
+                KifinoPalette.firoozeh500,
+                KifinoPalette.firoozeh800,
+              ],
             ),
+            boxShadow: [
+              BoxShadow(
+                color: KifinoPalette.firoozeh500.withValues(
+                  alpha: isDark ? 0.55 : 0.45,
+                ),
+                blurRadius: 20,
+                spreadRadius: -2,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                left: 6,
+                right: 6,
+                top: 4,
+                height: 26,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.35),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const Center(
+                child: Icon(Icons.add_rounded, color: Colors.white, size: 32),
+              ),
+            ],
           ),
         ),
       ),

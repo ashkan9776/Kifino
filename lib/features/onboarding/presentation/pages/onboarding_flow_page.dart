@@ -17,6 +17,8 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../accounts/domain/entities/account_entity.dart';
 import '../../../settings/presentation/cubit/settings_cubit.dart';
 import '../cubit/onboarding_cubit.dart';
+import '../../../../core/design_system/fx/tilt_3d.dart';
+import '../../../../core/widgets/wallet_card.dart';
 
 class OnboardingFlowPage extends StatelessWidget {
   const OnboardingFlowPage({super.key});
@@ -281,26 +283,7 @@ class _OnboardingFlowViewState extends State<_OnboardingFlowView> {
                 padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
                 child: Column(
                   children: [
-                    Container(
-                      width: 76,
-                      height: 76,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryBlueDark.withValues(
-                          alpha: 0.16,
-                        ),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: AppColors.primaryBlueDark.withValues(
-                            alpha: 0.35,
-                          ),
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.account_balance_wallet_rounded,
-                        size: 38,
-                        color: AppColors.primaryBlueDark,
-                      ),
-                    ),
+                    const _WelcomeDeck(),
                     const SizedBox(height: AppSpacing.lg),
                     Text(
                       isFa ? 'کیفینو' : 'Kifino',
@@ -820,7 +803,7 @@ class _BottomBar extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             TextButton(
               onPressed: isFinishing ? null : onSkip,
-              child: Text(isFa ? 'رخ دادن بعداً' : 'Do this later'),
+              child: Text(isFa ? 'بعداً می‌سازم' : 'Do this later'),
             ),
           ],
         ],
@@ -968,6 +951,91 @@ class _CurrencyCard extends StatelessWidget {
                       : AppColors.lightTextTertiary),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Three cards fanned in space, floating — the whole app in one image:
+/// your bank card, your savings, your cash.
+class _WelcomeDeck extends StatelessWidget {
+  const _WelcomeDeck();
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = [
+      (
+        AccountType.cashWallet,
+        'کیف پول',
+        'نقد',
+        '۳,۲۰۰,۰۰۰ تومان',
+        null,
+        -0.16,
+        const Offset(-34, 26),
+      ),
+      (
+        AccountType.savings,
+        'پس‌انداز',
+        'سپرده',
+        '۴۸,۵۰۰,۰۰۰ تومان',
+        null,
+        0.12,
+        const Offset(36, 14),
+      ),
+      (
+        AccountType.bankCard,
+        'کارت اصلی',
+        'کارت بانکی',
+        '۱۲,۸۴۰,۰۰۰ تومان',
+        '4218',
+        0.0,
+        Offset.zero,
+      ),
+    ];
+    return SizedBox(
+      height: 210,
+      child: Tilt3D(
+        borderRadius: WalletCard.radius,
+        maxAngle: 0.18,
+        castShadow: false,
+        sheen: false,
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            for (final (type, title, sub, balance, four, turn, shift) in cards)
+              Transform.translate(
+                offset: shift,
+                child: Transform.rotate(
+                  angle: turn,
+                  child: SizedBox(
+                    width: 236,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: WalletCard.radius,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.4),
+                            blurRadius: 22,
+                            offset: const Offset(0, 12),
+                          ),
+                        ],
+                      ),
+                      child: ExcludeSemantics(
+                        child: WalletCard(
+                          title: title,
+                          subtitle: sub,
+                          balance: balance,
+                          type: type,
+                          lastFour: four,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

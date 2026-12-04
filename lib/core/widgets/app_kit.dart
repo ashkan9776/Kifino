@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_spacing.dart';
 import '../../app/theme/app_typography.dart';
-import '../design_system/tokens/colors.dart';
 import '../design_system/tokens/radii.dart';
 import 'app_card.dart';
 import 'app_money_text.dart';
 import 'app_bottom_sheet.dart';
+import '../design_system/fx/aurora.dart';
+import '../design_system/fx/guilloche.dart';
+import '../design_system/fx/motion_prefs.dart';
+import '../design_system/fx/tilt_3d.dart';
 
 // Status pills live in the design system (they pair every colour with an
 // icon, so status is never conveyed by colour alone); re-exported here so
@@ -21,8 +24,9 @@ export '../design_system/components/financial/app_status_badge.dart';
 /// group, a sheet. Anything bespoke is a smell; extend the kit instead.
 /// ─────────────────────────────────────────────────────────────────────────
 
-/// Dark ink summary surface (net worth, module summaries). Text on it uses
-/// [AppColors.onInk] / [AppColors.onInkSecondary].
+/// Dark ink summary surface (net worth, module summaries): a living aurora
+/// over Ink, engraved with a banknote guilloché, that leans under the
+/// finger. Text on it uses [AppColors.onInk] / [AppColors.onInkSecondary].
 class AppHeroCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -38,18 +42,85 @@ class AppHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final radius = BorderRadius.circular(KifinoRadii.xl);
-    return Material(
-      color: Colors.transparent,
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: isDark ? KifinoPalette.heroDark : KifinoPalette.heroLight,
-          borderRadius: radius,
+    final radius = BorderRadius.circular(KifinoRadii.xxl);
+    return Tilt3D(
+      borderRadius: radius,
+      maxAngle: 0.06,
+      idleFloat: false,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: AuroraBackground.brand(
+          dark: isDark,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: GuillochePainter(
+                      color: Colors.white.withValues(alpha: 0.065),
+                      center: const Alignment(-0.95, 1.0),
+                      scale: 1.2,
+                    ),
+                  ),
+                ),
+              ),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Padding(padding: padding, child: child),
+                ),
+              ),
+            ],
+          ),
         ),
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
-          child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
+}
+
+/// A glowing 0..1 bar for hero surfaces (goals, budgets, debts paid).
+class AppGlowProgress extends StatelessWidget {
+  final double value;
+  final Color? color;
+
+  const AppGlowProgress({super.key, required this.value, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = color ?? AppColors.primaryBlueDark;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: value.clamp(0.0, 1.0)),
+      duration: reduceMotionOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => Container(
+        height: 8,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: AppSpacing.borderRadiusPill,
+        ),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FractionallySizedBox(
+            widthFactor: v,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: AppSpacing.borderRadiusPill,
+                gradient: LinearGradient(
+                  colors: [tone.withValues(alpha: 0.7), tone],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: tone.withValues(alpha: 0.55),
+                    blurRadius: 10,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -691,15 +762,7 @@ class AppSummaryHero extends StatelessWidget {
           ),
           if (progress != null) ...[
             const SizedBox(height: AppSpacing.md),
-            ClipRRect(
-              borderRadius: AppSpacing.borderRadiusPill,
-              child: LinearProgressIndicator(
-                value: progress!.clamp(0.0, 1.0),
-                minHeight: 6,
-                backgroundColor: Colors.white.withValues(alpha: 0.12),
-                color: progressColor ?? AppColors.primaryBlueDark,
-              ),
-            ),
+            AppGlowProgress(value: progress!, color: progressColor),
           ],
           if (footnote != null) ...[
             const SizedBox(height: 6),

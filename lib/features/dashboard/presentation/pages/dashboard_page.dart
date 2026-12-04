@@ -7,12 +7,18 @@ import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/app_typography.dart';
 import '../../../../core/constants/app_currency.dart';
-import '../../../../core/design_system/tokens/colors.dart';
+import '../../../../core/design_system/fx/aurora.dart';
+import '../../../../core/design_system/fx/entrance.dart';
+import '../../../../core/design_system/fx/glossy_icon.dart';
+import '../../../../core/design_system/fx/guilloche.dart';
+import '../../../../core/design_system/fx/motion_prefs.dart';
+import '../../../../core/design_system/fx/pressable.dart';
+import '../../../../core/design_system/fx/tilt_3d.dart';
+import '../../../../core/widgets/wallet_card.dart';
 import '../../../../core/design_system/tokens/radii.dart';
 import '../../../../core/utils/date_utils.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/utils/text_normalizer.dart';
-import '../../../../core/widgets/app_account_card.dart';
 import '../../../../core/widgets/app_budget_progress.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
@@ -56,83 +62,123 @@ class _DashboardPageState extends State<DashboardPage> {
     final colors = context.customColors;
     final today = JalaliDate.fromDateTime(DateTime.now());
 
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 68,
-        titleSpacing: AppSpacing.md,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _greeting(l10n.isPersian),
-              style: AppTypography.titleLarge.copyWith(
-                color: colors.textPrimary,
+    final primary = Theme.of(context).colorScheme.primary;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor),
+        ),
+        // Ambient firoozeh light at the top — the room the hero sits in.
+        Positioned(
+          top: -220,
+          left: -120,
+          right: -120,
+          height: 560,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  colors: [
+                    primary.withValues(alpha: isDark ? 0.24 : 0.16),
+                    primary.withValues(alpha: 0),
+                  ],
+                ),
               ),
             ),
-            Text(
-              l10n.isPersian
-                  ? today.formatFull()
-                  : AppDateFormatter.format(DateTime.now(), locale: 'en'),
-              style: AppTypography.bodySmall.copyWith(
-                color: colors.textSecondary,
+          ),
+        ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            forceMaterialTransparency: true,
+            toolbarHeight: 68,
+            titleSpacing: AppSpacing.md,
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _greeting(l10n.isPersian),
+                  style: AppTypography.titleLarge.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                ),
+                Text(
+                  l10n.isPersian
+                      ? today.formatFull()
+                      : AppDateFormatter.format(DateTime.now(), locale: 'en'),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.search_rounded),
+                onPressed: () => context.push('/search'),
+                tooltip: l10n.search,
               ),
-            ),
-          ],
+              IconButton(
+                icon: const Icon(Icons.notifications_none_rounded),
+                onPressed: () => context.push('/notifications'),
+                tooltip: l10n.isPersian ? 'اعلان‌ها' : 'Notifications',
+              ),
+              const SizedBox(width: AppSpacing.xs),
+            ],
+          ),
+          body: Stack(
+            children: [
+              AppResponsiveContainer(
+                maxWidth: 760,
+                child: ListView(
+                  // Room above the hero for its shadow (the viewport clips).
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                    AppSpacing.xl,
+                  ),
+                  children: [
+                    for (final (i, section) in [
+                      _HeroCard(
+                        hidden: _hideBalances,
+                        onToggleHidden: () =>
+                            setState(() => _hideBalances = !_hideBalances),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      const _QuickActions(),
+                      const SizedBox(height: AppSpacing.lg),
+                      const BackupNudge(),
+                      const UpcomingSection(),
+                      const _InsightCard(),
+                      const _BudgetSection(),
+                      AppSectionHeader(
+                        title: l10n.accounts,
+                        actionLabel: l10n.all,
+                        onAction: () => context.push('/accounts'),
+                      ),
+                      _AccountsStrip(hidden: _hideBalances),
+                      const SizedBox(height: AppSpacing.md),
+                      AppSectionHeader(
+                        title: l10n.recentTransactions,
+                        actionLabel: l10n.all,
+                        onAction: () => context.go('/activity'),
+                      ),
+                      const _RecentTransactions(),
+                      const SizedBox(height: AppSpacing.lg),
+                      const _ToolsCard(),
+                    ].indexed)
+                      section is SizedBox
+                          ? section
+                          : Entrance(index: i, child: section),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search_rounded),
-            onPressed: () => context.push('/search'),
-            tooltip: l10n.search,
-          ),
-          IconButton(
-            icon: const Icon(Icons.notifications_none_rounded),
-            onPressed: () => context.push('/notifications'),
-            tooltip: l10n.isPersian ? 'اعلان‌ها' : 'Notifications',
-          ),
-          const SizedBox(width: AppSpacing.xs),
-        ],
-      ),
-      body: AppResponsiveContainer(
-        maxWidth: 760,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.xs,
-            AppSpacing.md,
-            AppSpacing.xl,
-          ),
-          children: [
-            _HeroCard(
-              hidden: _hideBalances,
-              onToggleHidden: () =>
-                  setState(() => _hideBalances = !_hideBalances),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            const _QuickActions(),
-            const SizedBox(height: AppSpacing.lg),
-            const BackupNudge(),
-            const UpcomingSection(),
-            const _InsightCard(),
-            const _BudgetSection(),
-            AppSectionHeader(
-              title: l10n.accounts,
-              actionLabel: l10n.all,
-              onAction: () => context.push('/accounts'),
-            ),
-            const _AccountsStrip(),
-            const SizedBox(height: AppSpacing.lg),
-            AppSectionHeader(
-              title: l10n.recentTransactions,
-              actionLabel: l10n.all,
-              onAction: () => context.go('/activity'),
-            ),
-            const _RecentTransactions(),
-            const SizedBox(height: AppSpacing.lg),
-            const _ToolsCard(),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }
@@ -180,113 +226,219 @@ class _HeroCard extends StatelessWidget {
 
     String masked(String s) => hidden ? '••••••' : s;
 
-    return Material(
-      color: Colors.transparent,
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: isDark ? KifinoPalette.heroDark : KifinoPalette.heroLight,
-          borderRadius: BorderRadius.circular(KifinoRadii.xl),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(KifinoRadii.xl),
-          onTap: () => context.go('/analytics'),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      l10n.netWorth,
-                      style: AppTypography.labelLarge.copyWith(
-                        color: AppColors.onInkSecondary,
-                      ),
+    final radius = BorderRadius.circular(KifinoRadii.xxl);
+    return Tilt3D(
+      borderRadius: radius,
+      maxAngle: 0.09,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: AuroraBackground.brand(
+          dark: isDark,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: GuillochePainter(
+                      color: Colors.white.withValues(alpha: 0.07),
+                      center: const Alignment(-0.95, 1.0),
+                      scale: 1.25,
                     ),
-                    const Spacer(),
-                    IconButton(
-                      onPressed: onToggleHidden,
-                      visualDensity: VisualDensity.compact,
-                      tooltip: hidden
-                          ? (l10n.isPersian ? 'نمایش مبالغ' : 'Show amounts')
-                          : (l10n.isPersian ? 'پنهان کردن مبالغ' : 'Hide'),
-                      icon: Icon(
-                        hidden
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        size: 20,
-                        color: AppColors.onInkSecondary,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-                if (hidden)
-                  Text(
-                    '••••••••',
-                    style: AppTypography.moneyHeadline.copyWith(
-                      color: AppColors.onInk,
+              ),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => context.go('/analytics'),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.1),
+                                borderRadius: AppSpacing.borderRadiusPill,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.14),
+                                ),
+                              ),
+                              child: Text(
+                                l10n.netWorth,
+                                style: AppTypography.labelMedium.copyWith(
+                                  color: AppColors.onInk,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              onPressed: onToggleHidden,
+                              visualDensity: VisualDensity.compact,
+                              tooltip: hidden
+                                  ? (l10n.isPersian
+                                        ? 'نمایش مبالغ'
+                                        : 'Show amounts')
+                                  : (l10n.isPersian
+                                        ? 'پنهان کردن مبالغ'
+                                        : 'Hide'),
+                              icon: Icon(
+                                hidden
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                size: 20,
+                                color: AppColors.onInkSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        SizedBox(
+                          height: 46,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: hidden
+                                ? Text(
+                                    '••••••••',
+                                    style: AppTypography.moneyHeadline.copyWith(
+                                      color: AppColors.onInk,
+                                    ),
+                                  )
+                                : total != null
+                                ? AppMoneyText(
+                                    money: total,
+                                    style: AppTypography.moneyHeadline.copyWith(
+                                      color: AppColors.onInk,
+                                      fontSize: 36,
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.35,
+                                          ),
+                                          blurRadius: 14,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    usePersianDigits: true,
+                                    animated: true,
+                                  )
+                                : const AppSkeleton(width: 160, height: 34),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.isPersian
+                                        ? 'جریان $monthName'
+                                        : 'This month',
+                                    style: AppTypography.labelMedium.copyWith(
+                                      color: AppColors.onInkSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  _HeroFigure(
+                                    icon: Icons.south_west_rounded,
+                                    color: AppColors.incomeDark,
+                                    label: l10n.income,
+                                    value: masked(
+                                      Money.fromMinor(
+                                        income,
+                                        base,
+                                      ).format(usePersianDigits: true),
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  _HeroFigure(
+                                    icon: Icons.north_east_rounded,
+                                    color: AppColors.expenseDark,
+                                    label: l10n.expense,
+                                    value: masked(
+                                      Money.fromMinor(
+                                        expense,
+                                        base,
+                                      ).format(usePersianDigits: true),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            _FlowRing(
+                              ratio: spentRatio,
+                              isPersian: l10n.isPersian,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  )
-                else if (total != null)
-                  AppMoneyText(
-                    money: total,
-                    style: AppTypography.moneyHeadline.copyWith(
-                      color: AppColors.onInk,
-                    ),
-                    usePersianDigits: true,
-                    animated: true,
-                  )
-                else
-                  const AppSkeleton(width: 160, height: 34),
-                const SizedBox(height: AppSpacing.lg),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// «چند درصد درآمد این ماه خرج شده» as a glowing ring that fills on load.
+class _FlowRing extends StatelessWidget {
+  final double ratio;
+  final bool isPersian;
+
+  const _FlowRing({required this.ratio, required this.isPersian});
+
+  @override
+  Widget build(BuildContext context) {
+    final hot = ratio >= 0.9;
+    final color = hot ? AppColors.expenseDark : AppColors.primaryBlueDark;
+    final percent = (ratio * 100).round();
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: ratio),
+      duration: reduceMotionOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 1200),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => SizedBox(
+        width: 96,
+        height: 96,
+        child: CustomPaint(
+          painter: _RingPainter(value: v, color: color),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  l10n.isPersian ? 'جریان $monthName' : 'This month',
-                  style: AppTypography.labelMedium.copyWith(
+                  isPersian
+                      ? '${TextNormalizer.toPersianDigits('$percent')}٪'
+                      : '$percent%',
+                  style: AppTypography.titleLarge.copyWith(
+                    color: AppColors.onInk,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: AppTypography.tabularFigures,
+                  ),
+                ),
+                Text(
+                  isPersian ? 'خرج شده' : 'spent',
+                  style: AppTypography.labelSmall.copyWith(
                     color: AppColors.onInkSecondary,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                ClipRRect(
-                  borderRadius: AppSpacing.borderRadiusPill,
-                  child: LinearProgressIndicator(
-                    value: spentRatio,
-                    minHeight: 6,
-                    backgroundColor: Colors.white.withValues(alpha: 0.12),
-                    color: spentRatio >= 0.9
-                        ? AppColors.expenseDark
-                        : AppColors.primaryBlueDark,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _HeroFigure(
-                        icon: Icons.south_west_rounded,
-                        color: AppColors.incomeDark,
-                        label: l10n.income,
-                        value: masked(
-                          Money.fromMinor(
-                            income,
-                            base,
-                          ).format(usePersianDigits: true),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: _HeroFigure(
-                        icon: Icons.north_east_rounded,
-                        color: AppColors.expenseDark,
-                        label: l10n.expense,
-                        value: masked(
-                          Money.fromMinor(
-                            expense,
-                            base,
-                          ).format(usePersianDigits: true),
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
@@ -295,6 +447,65 @@ class _HeroCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _RingPainter extends CustomPainter {
+  final double value;
+  final Color color;
+
+  _RingPainter({required this.value, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 9.0;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    canvas.drawArc(
+      rect,
+      0,
+      6.2832,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..color = Colors.white.withValues(alpha: 0.1),
+    );
+    if (value <= 0) return;
+    final sweep = 6.2832 * value;
+    // Soft glow under the arc.
+    canvas.drawArc(
+      rect,
+      -1.5708,
+      sweep,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke + 6
+        ..strokeCap = StrokeCap.round
+        ..color = color.withValues(alpha: 0.35)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    canvas.drawArc(
+      rect,
+      -1.5708,
+      sweep,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..shader = SweepGradient(
+          startAngle: -1.5708,
+          endAngle: -1.5708 + 6.2832,
+          colors: [color.withValues(alpha: 0.6), color, Colors.white],
+          stops: const [0, 0.8, 1],
+          transform: const GradientRotation(-1.5708),
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.value != value || old.color != color;
 }
 
 class _HeroFigure extends StatelessWidget {
@@ -397,19 +608,14 @@ class _QuickActions extends StatelessWidget {
       children: [
         for (final (icon, label, color, onTap) in actions)
           Expanded(
-            child: InkWell(
+            child: Pressable(
               onTap: onTap,
-              borderRadius: AppSpacing.borderRadiusMd,
+              semanticLabel: label,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Column(
                   children: [
-                    AppIconBadge(
-                      icon: icon,
-                      color: color,
-                      size: 50,
-                      iconSize: 23,
-                    ),
+                    GlossyIcon(icon: icon, color: color, size: 52),
                     const SizedBox(height: 6),
                     Text(
                       label,
@@ -533,7 +739,9 @@ class _BudgetSection extends StatelessWidget {
 // ─── Accounts ─────────────────────────────────────────────────────────────
 
 class _AccountsStrip extends StatelessWidget {
-  const _AccountsStrip();
+  final bool hidden;
+
+  const _AccountsStrip({this.hidden = false});
 
   @override
   Widget build(BuildContext context) {
@@ -556,20 +764,10 @@ class _AccountsStrip extends StatelessWidget {
       );
     }
     final accounts = state.accounts.where((a) => !a.isArchived).toList();
-    return SizedBox(
-      height: 116,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        itemCount: accounts.length,
-        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
-        itemBuilder: (context, i) => SizedBox(
-          width: accounts.length == 1
-              ? MediaQuery.sizeOf(context).width - AppSpacing.md * 2
-              : 220,
-          child: AppAccountCard(account: accounts[i]),
-        ),
-      ),
+    return WalletCarousel(
+      accounts: accounts,
+      hidden: hidden,
+      onTap: (_) => context.push('/accounts'),
     );
   }
 }

@@ -197,6 +197,11 @@ void main() {
   ) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
+    // The dashboard's aurora and floating cards loop forever; with the OS
+    // «remove animations» setting they must hold still, so the app settles.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 
     await tester.pumpWidget(const KifinoApp());
     await tester.pumpAndSettle();

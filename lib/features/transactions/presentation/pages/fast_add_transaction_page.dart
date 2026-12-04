@@ -808,21 +808,41 @@ class _FastAddTransactionPageState extends State<FastAddTransactionPage> {
                     colors: [colors.expense, colors.income, colors.transfer],
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  AppAmountField(
-                    framed: false,
-                    enabled: !_moneyLocked,
-                    // Already filled (shared SMS, «ثبت دوباره»): no keyboard
-                    // over the form the user came to check.
-                    autoFocus:
-                        !isEditing &&
-                        widget.sharedText == null &&
-                        widget.template == null,
-                    currency: currentCurrency,
-                    amountNotifier: _amountNotifier,
-                    signColor: typeColor,
-                    onAmountMinorChanged: (value) {
-                      setState(() => _amountMinor = value);
-                    },
+                  // The amount sits in a soft pool of the type's colour.
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 380),
+                    curve: Curves.easeOutCubic,
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        radius: 0.5,
+                        transform: const _StretchX(2.4),
+                        colors: [
+                          typeColor.withValues(alpha: 0.14),
+                          typeColor.withValues(alpha: 0.04),
+                          typeColor.withValues(alpha: 0),
+                        ],
+                        stops: const [0, 0.55, 1],
+                      ),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.md,
+                    ),
+                    child: AppAmountField(
+                      framed: false,
+                      enabled: !_moneyLocked,
+                      // Already filled (shared SMS, «ثبت دوباره»): no keyboard
+                      // over the form the user came to check.
+                      autoFocus:
+                          !isEditing &&
+                          widget.sharedText == null &&
+                          widget.template == null,
+                      currency: currentCurrency,
+                      amountNotifier: _amountNotifier,
+                      signColor: typeColor,
+                      onAmountMinorChanged: (value) {
+                        setState(() => _amountMinor = value);
+                      },
+                    ),
                   ),
                   if (!_moneyLocked) ...[
                     const SizedBox(height: AppSpacing.sm),
@@ -1198,5 +1218,21 @@ class _RecentShortcuts extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Stretches a radial gradient sideways into an ellipse (a pool of light
+/// under the amount rather than a spotlight).
+class _StretchX extends GradientTransform {
+  final double factor;
+
+  const _StretchX(this.factor);
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) {
+    final cx = bounds.center.dx;
+    return Matrix4.identity()
+      ..setEntry(0, 0, factor)
+      ..setEntry(0, 3, cx * (1 - factor));
   }
 }

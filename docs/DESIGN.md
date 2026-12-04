@@ -33,7 +33,40 @@ labels never below 11, money in tabular figures.
 ## Shape & surfaces
 
 Cards radius 20 with a 1px hairline, buttons/inputs 14, sheets 28, dialogs 24.
-No drop shadows on cards; depth comes from the sand-vs-white contrast.
+List cards stay flat (no drop shadow); depth comes from the sand-vs-white
+contrast. Depth is reserved for **money objects**, see below.
+
+## Aurora & Depth (`lib/core/design_system/fx/`)
+
+The calm, flat UI is the paper; money is the object lying on it. Only things
+that *are* money get light, depth and motion: the net-worth hero, module
+summary heroes (`AppHeroCard`), wallet cards and the main actions. Lists,
+forms and settings stay flat and still.
+
+| Piece | What it does | Where |
+|---|---|---|
+| `AuroraBackground.brand` | slow-drifting firoozeh / indigo / gold light over Ink (18 s loop) | every hero |
+| `GuillochePainter` | banknote rosette in hairlines (white, ~6 % alpha) | heroes, wallet cards |
+| `Tilt3D` | leans toward the finger in real perspective; sheen + shadow follow; elastic settle | heroes (≤ 0.09 rad), wallet cards, welcome deck |
+| `WalletCard` / `WalletCarousel` | ISO-ratio account cards with chip and •••• last four; perspective carousel | dashboard accounts, onboarding |
+| `GlossyIcon` + `Pressable` | lit icon tile; squish + selection haptic | dashboard quick actions, dock |
+| `Entrance` | 55 ms staggered rise-in, once per mount | dashboard sections |
+| `AppGlowProgress` | glowing bar for heroes | goals, budgets, debts paid |
+| Floating dock | glass (blur 22) bar with a sliding gradient pill and a lit + button | main navigation |
+
+Rules:
+
+- **Reduced motion is law.** Everything reads `reduceMotionOf(context)`
+  (the OS «remove animations» switch): aurora freezes, nothing tilts, floats
+  or staggers. Widget tests can rely on it — set
+  `FakeAccessibilityFeatures(disableAnimations: true)` and `pumpAndSettle`
+  works on the dashboard.
+- Tilt uses a `Listener`, never a gesture detector, so taps, InkWells and
+  scrolling underneath keep working.
+- Wrap animated `CustomPaint` in a `RepaintBoundary`; never animate a
+  whole list.
+- Text on aurora uses `AppColors.onInk` / `onInkSecondary`; the aurora is
+  dark in both themes, so contrast holds in light and dark.
 
 ## RTL rules
 
@@ -57,7 +90,7 @@ something bespoke, extend the kit instead.
 
 | Pattern | Component | Used for |
 |---|---|---|
-| Module summary | `AppSummaryHero` (+ `AppHeroFigure`, optional `progress`) | accounts, debts (net position), loans, assets, goals, business, analytics period |
+| Module summary | `AppSummaryHero` (+ `AppHeroFigure`, optional `progress` → `AppGlowProgress`) | accounts, debts (net position), loans, assets, goals, business, analytics period |
 | Metric | `AppStatTile` | analytics health grid |
 | Grouped rows | `AppListGroup` + `AppListRow` | settings, accounts by type, accounting modules, pickers |
 | Filters | `AppFilterBar` (chips) | activity, debts, cheques — never segmented controls for filtering |
